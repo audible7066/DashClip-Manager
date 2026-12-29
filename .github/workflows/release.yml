@@ -1,11 +1,14 @@
-# Builds the installer and the portable ZIP.
-# Started by hand (Actions > Release > Run workflow): the files are at the bottom of the run's page.
-# Started by a tag such as v1.8.0: also prepares a draft release, to be published by hand.
+# Builds the installer and the portable ZIP: Actions > Release > Run workflow.
+# The files are at the bottom of the run's page. With "Prepare a draft release" ticked, a draft with these files
+# also appears under Releases. The tag (for example v1.8.0) is created when you publish the draft.
 name: Release
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+    inputs:
+      draft:
+        description: Prepare a draft release
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,9 +26,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $version = python -c "from installer.build import version; print(version())"
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "The tag is $env:GITHUB_REF_NAME, but dashclip/__init__.py says $version."
-          }
           "version=$version" >> $env:GITHUB_OUTPUT
           python installer/build.py
           if ($LASTEXITCODE) { exit 1 }
@@ -63,7 +63,7 @@ jobs:
           path: build/SHA256SUMS.txt
           if-no-files-found: error
   draft:
-    if: github.ref_type == 'tag'
+    if: inputs.draft
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -94,5 +94,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" DashClip-Manager-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft \
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists. Change the version in dashclip/__init__.py or delete the draft."
+            exit 1
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" DashClip-Manager-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft \
             --title "DashClip Manager $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
