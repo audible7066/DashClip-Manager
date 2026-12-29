@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DashClip Manager</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315191d'/%3E%3Cpath d='M7 10h13v12H7zM20 14l6-3v10l-6-3z' fill='%23f2b33d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<section id="start">
+  <div class="start-box">
+    <div class="row"><h1 class="grow">DashClip Manager</h1><select class="lang" aria-label="Language"><option value="en">English</option><option value="pl">Polski</option></select></div>
+    <p class="muted">Choose the USB drive from your car or a folder with recordings on this computer.</p>
+    <h2>USB drive</h2>
+    <div id="drives" class="tiles"></div>
+    <h2>Folder on this computer</h2>
+    <form id="path-form" class="row">
+      <input id="path" type="text" placeholder="Folder path, e.g. D:\Clips" aria-label="Folder path" spellcheck="false" autocomplete="off">
+      <button type="button" id="path-pick">Browse…</button>
+      <button class="primary">Open</button>
+    </form>
+    <div id="recent"></div>
+    <h2>Archive</h2>
+    <div id="start-archive" class="tile arch-tile">
+      <div class="grow"><b id="sa-title"></b><p id="sa-info" class="muted"></p></div>
+      <button id="sa-open">Open</button>
+      <button id="sa-refresh" title="Read the whole folder again, for example after moving files yourself">Rebuild index</button>
+      <button id="sa-set"></button>
+    </div>
+    <div id="sa-busy" class="scan" hidden><div class="spin"></div><span id="sa-text"></span><button id="sa-stop">Stop</button></div>
+    <div id="scan" class="scan" hidden>
+      <div class="spin"></div><span id="scan-text"></span><button id="scan-cancel">Stop</button>
+    </div>
+    <p id="start-error" class="error" role="alert" hidden></p>
+    <button id="start-back" class="link" hidden>Back to the open recordings</button>
+  </div>
+</section>
+
+<section id="main" hidden>
+  <header>
+    <button id="change">Change source</button>
+    <div class="source"><b id="source"></b><span id="source-info" class="muted"></span></div>
+    <span id="space" title="Free space on the USB drive" hidden></span>
+    <button id="archive"></button>
+    <button id="tesla" hidden></button>
+    <select class="lang" aria-label="Language"><option value="en">English</option><option value="pl">Polski</option></select>
+    <button id="refresh" title="Read the folder again">Refresh</button>
+  </header>
+
+  <aside>
+    <div class="filters">
+      <div class="tabs" id="tabs" role="group" aria-label="Type of recording"></div>
+      <div class="row">
+        <input id="find" type="search" placeholder="City or street" aria-label="Search by place">
+        <select id="day" aria-label="Day"></select>
+      </div>
+      <select id="arch-filter" aria-label="Show by archive" hidden><option value="">In the archive or not</option><option value="no">Not in the archive yet</option><option value="yes">Already in the archive</option></select>
+      <label class="check"><input type="checkbox" id="mark-all"> Select everything in the list</label>
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <main id="player">
+    <div class="title"><h2 id="g-title"></h2><span id="g-info" class="muted"></span></div>
+    <div id="videos"></div>
+    <div id="tele" hidden>
+      <div class="speed"><b id="t-speed">0</b> km/h</div>
+      <div id="t-gear" title="Gear">P</div>
+      <div class="blink"><span id="t-left">◀</span><span id="t-right">▶</span></div>
+      <div class="wheel" title="Steering angle"><svg id="t-wheel" viewBox="-20 -20 40 40"><circle r="16"/><path d="M-16 0H16M0 0V16"/></svg><span id="t-steer"></span></div>
+      <div class="gas" title="Accelerator pedal"><i id="t-gas"></i></div>
+      <span id="t-brake">BRAKE</span>
+      <span id="t-ap"></span>
+      <a id="t-gps" target="_blank" rel="noopener"></a>
+      <span id="t-none" class="muted"></span>
+    </div>
+    <div id="timeline">
+      <div id="segs"></div><div id="ranges"></div><div id="flag" hidden title="Moment of the event"></div><div id="head"></div><div id="tip" hidden></div>
+    </div>
+    <div class="controls">
+      <button id="prev" title="Previous minute (↑)" aria-label="Previous minute">⏮</button>
+      <button id="frame-back" title="One frame back (,). Hold to continue." aria-label="One frame back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3v10L5 8zM2.5 3H4v10H2.5z"/></svg></button>
+      <button id="play" class="primary" title="Play / pause (space)" aria-label="Play">▶</button>
+      <button id="frame-next" title="One frame forward (.). Hold to continue." aria-label="One frame forward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l6-5zM12 3h1.5v10H12z"/></svg></button>
+      <button id="next" title="Next minute (↓)" aria-label="Next minute">⏭</button>
+      <span id="clock"></span>
+      <button id="to-event" title="Jump to 10 s before the event (E)">Go to event</button>
+      <span class="grow"></span>
+      <button id="set-in" title="Start the selection here (I)">Start (I)</button>
+      <button id="set-out" title="End the selection here (O)">End (O)</button>
+      <button id="mark" title="Select or deselect this minute (X)">Select minute</button>
+      <select id="rate" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <label class="check"><input type="checkbox" id="tele-on"> Driving data</label>
+      <button id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg></button>
+    </div>
+  </main>
+
+  <footer>
+    <div id="job" hidden>
+      <div class="job-line"><b id="job-title"></b><span id="job-info" class="muted"></span></div>
+      <div class="bar"><i id="job-bar"></i></div>
+    </div>
+    <div id="job-actions"></div>
+    <span class="grow"></span>
+    <span id="sel"></span>
+    <button id="clear">Deselect</button>
+    <button id="delete" class="danger" title="Delete the selected recordings (Delete)">Delete selected…</button>
+    <button id="arch-add">Archive selected…</button>
+    <button id="copy" class="mark-btn">Copy selected…</button>
+  </footer>
+</section>
+
+<dialog id="dlg">
+  <form method="dialog" id="copy-form">
+    <h2 id="dlg-title"></h2>
+    <p id="dlg-sum"></p>
+    <h3>Cameras</h3>
+    <div id="dlg-cams" class="chips"></div>
+    <div id="dlg-enc" hidden>
+      <h3>Recordings encrypted by the car</h3>
+      <label class="check"><input type="checkbox" id="dlg-decrypt"> Save decrypted copies</label>
+      <div id="dlg-enc-need" class="need"><span>Decryption requires signing in to Tesla.</span><button type="button" id="dlg-login">Sign in…</button></div>
+    </div>
+    <h3 id="dlg-dest-title"></h3>
+    <p id="dlg-archive"></p>
+    <div class="row" id="dlg-dest">
+      <input id="dest" type="text" aria-label="Destination folder" spellcheck="false" autocomplete="off" placeholder="e.g. D:\Clips">
+      <button type="button" id="dest-pick">Browse…</button>
+    </div>
+    <p id="dlg-free" class="muted"></p>
+    <p class="muted">Subfolders from the USB drive (such as SentryClips) are kept. Existing files are never overwritten.</p>
+    <p id="dlg-error" class="error" role="alert" hidden></p>
+    <div class="row end"><button type="button" id="dlg-cancel">Cancel</button><button class="mark-btn" id="dlg-ok"></button></div>
+  </form>
+</dialog>
+<dialog id="del">
+  <form method="dialog" id="del-form">
+    <h2 id="del-title"></h2>
+    <p id="del-what"></p>
+    <p id="del-sum" class="muted"></p>
+    <h3>Cameras</h3>
+    <div id="del-cams" class="chips"></div>
+    <p id="del-partial" class="muted" hidden></p>
+    <p id="del-archive" hidden></p>
+    <p id="del-how"></p>
+    <p id="del-error" class="error" role="alert" hidden></p>
+    <div class="row end"><button type="button" id="del-cancel" autofocus>Cancel</button><button class="danger-solid" id="del-ok"></button></div>
+  </form>
+</dialog>
+
+<dialog id="arch">
+  <form method="dialog" id="arch-form">
+    <h2>Archive</h2>
+    <p class="muted">A folder on this computer where you keep recordings. Recordings that are already there are marked in the list.</p>
+    <h3>Archive folder</h3>
+    <div class="row">
+      <input id="arch-path" type="text" aria-label="Archive folder" spellcheck="false" autocomplete="off" placeholder="e.g. D:\Clips">
+      <button type="button" id="arch-pick">Browse…</button>
+    </div>
+    <p id="arch-info" class="muted"></p>
+    <p id="arch-error" class="error" role="alert" hidden></p>
+    <div class="row end"><button type="button" id="arch-refresh" title="Read the whole folder again, for example after moving files yourself">Rebuild index</button><span class="grow"></span><button type="button" id="arch-close">Close</button><button class="primary" id="arch-ok">Use this folder</button></div>
+  </form>
+</dialog>
+
+<dialog id="login">
+  <form method="dialog" id="login-form">
+    <h2>Decrypting recordings</h2>
+    <p>Tesla gives the keys for encrypted recordings to the owner of the car. The program sends Tesla the file id, the VIN and the key data from the file header. The footage stays on this computer.</p>
+    <div id="login-aes" class="need"><span>First you need the pycryptodome add-on from pypi.org (about 2 MB).</span><button type="button" id="get-aes">Download add-on</button></div>
+    <div id="login-main">
+      <p>A separate window opens with dashcam.tesla.com. Sign in there as usual. The window closes by itself.</p>
+      <label class="check" id="remember-row"><input type="checkbox" id="remember"> Remember the keys of opened recordings on this computer</label>
+      <p><button type="button" class="primary" id="login-go">Sign in to Tesla</button></p>
+      <details><summary>Sign-in window not working? Paste a token</summary>
+        <p class="muted">On dashcam.tesla.com, open the developer tools (F12), Network tab, and open any encrypted clip on the page. Copy the value of the Authorization header from the “batch” request. The token gives access to your Tesla account, so never share it.</p>
+        <div class="row"><input type="password" id="token" aria-label="Token" autocomplete="off"><button type="button" id="token-ok">Use</button></div>
+      </details>
+    </div>
+    <div id="login-busy" class="scan" hidden><div class="spin"></div><span id="login-text"></span><button type="button" id="login-stop">Stop</button></div>
+    <p id="login-error" class="error" role="alert" hidden></p>
+    <div class="row end"><button type="button" id="login-close">Close</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
