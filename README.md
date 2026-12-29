@@ -10,18 +10,22 @@ what you don't need, and decrypt clips from your own car.
 
 ![DashClip Manager window](docs/window.png)
 
-## Getting started (Windows 10/11)
+## Getting started (Windows 10/11, 64-bit)
 
-1. Extract the whole folder anywhere. Don't run the program from inside the ZIP.
-2. Double-click `DashClip.bat`.
+Download `DashClip-Manager-Setup-….exe` from [Releases](https://github.com/audible7066/DashClip-Manager/releases) and run
+it. It needs neither administrator rights nor Python. The window opens in Edge or Chrome, and the program ends by itself
+when you close it (after finishing any copying in progress).
 
-You need Python 3.9 or later (`winget install Python.Python.3.13`). Only decryption needs one extra package,
-pycryptodome; the program offers to download it when necessary. The window opens in Edge or Chrome, and the program ends
-by itself when you close it (after finishing any copying in progress).
+The installer is not digitally signed, so Windows may show “Windows protected your PC”. Click “More info”, then “Run
+anyway”. The checksums of the files are in `SHA256SUMS.txt`, and you can see on GitHub how they were built.
+
+If you prefer not to install anything, extract the `portable` ZIP and start `DashClip Manager.bat`.
 
 The interface is available in English and Polish. Change the language on the start screen or in the top bar.
 
-macOS and Linux: run `python3 -m dashclip` in this folder.
+**From source:** with Python 3.9 or later, download the repository and double-click `DashClip.bat`. On macOS and Linux run
+`python3 -m dashclip`. Decryption then needs one extra package, pycryptodome; the program offers to download it when
+necessary.
 
 ## Using it
 
@@ -111,6 +115,7 @@ python -m unittest
 | `crypto.py`, `teslalogin.py` | decryption on the fly, signing in to Tesla |
 | `mp4.py` | duration, driving data, keyframes |
 | `system.py`, `extras.py` | Windows functions, add-ons |
+| `installer/` | the Windows installer and portable ZIP; built by the Release workflow |
 | `i18n.py`, `static/pl.json` | texts: English in the code, Polish in the table |
 
 ## Credits and license

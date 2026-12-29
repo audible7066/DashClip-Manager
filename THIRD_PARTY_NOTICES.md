@@ -52,13 +52,17 @@ SOFTWARE.
 - **eCryptfs**, <https://www.kernel.org/doc/html/latest/filesystems/ecryptfs.html>: the file system Tesla's format is
   based on.
 
-## Downloaded at the user's request
+## Included in the installer and the portable ZIP
 
-This package is not part of the repository. The program downloads it from pypi.org when the user clicks a button.
+These are not part of the repository. The Release workflow downloads them from python.org and pypi.org and checks their
+checksums. When DashClip Manager is run from source, it downloads pycryptodome from pypi.org after the user clicks a button.
 
 | Package | Purpose | License |
 |---|---|---|
-| [pycryptodome](https://github.com/Legrandin/pycryptodome) 4.8.1 | AES decryption | BSD-2-Clause, Unlicense and MIT |
+| [Python](https://www.python.org/) 3.14.11, embeddable package | runs the program | PSF License, in `python/LICENSE.txt` |
+| [pycryptodome](https://github.com/Legrandin/pycryptodome) 4.8.1 | AES decryption | BSD-2-Clause, Unlicense and MIT, in `program/pycryptodome-4.8.1.dist-info` |
+
+The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php).
 
 ## Trademarks
 

@@ -1,0 +1,2 @@
+# The Windows build of the package that decrypts clips. The version must match dashclip/extras.py.
+pycryptodome==4.8.1 --hash=sha256:cdef5c786b1796b0d0be2e331dda2f2257f164643a708fe34235f9505d8c0e03

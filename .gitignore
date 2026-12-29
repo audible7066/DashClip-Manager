@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+.vscode/
+
+# Recordings and sign-in data must never end up in the repository
+*.mp4
+event.json
+TeslaCam/
+*.part
+.env
+settings.json
+keys.bin
+*.keystore
+build/

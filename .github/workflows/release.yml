@@ -1,0 +1,68 @@
+# Builds the installer and the portable ZIP.
+# Started by hand (Actions > Release > Run workflow): the files are at the bottom of the run's page.
+# Started by a tag such as v1.8.0: also prepares a draft release, to be published by hand.
+name: Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = python -c "from installer.build import version; print(version())"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "The tag is $env:GITHUB_REF_NAME, but dashclip/__init__.py says $version."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          python installer/build.py
+          if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash build/DashClip-Manager-* | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path -Leaf $_.Path)" } | Set-Content build/SHA256SUMS.txt
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-Item build/DashClip-Manager-Setup-*.exe
+          $app = "$env:LOCALAPPDATA\Programs\DashClip Manager"
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+          if ($p.ExitCode) { throw "Installer: $($p.ExitCode)" }
+          & "$app\python\python.exe" installer/check.py
+          if ($LASTEXITCODE) { throw 'The installed program does not work.' }
+          $p = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($p.ExitCode) { throw "Uninstaller: $($p.ExitCode)" }
+          for ($i = 0; (Test-Path "$app\program") -and $i -lt 20; $i++) { Start-Sleep 1 }
+          if (Test-Path "$app\program") { throw 'Files are left after uninstalling.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DashClip-Manager
+          path: |
+            build/DashClip-Manager-*
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DashClip-Manager
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" DashClip-Manager-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft \
+            --title "DashClip Manager ${{ needs.build.outputs.version }}" --generate-notes

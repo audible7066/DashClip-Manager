@@ -66,6 +66,13 @@ def unprotect(data):
     return _protect(data, True)
 
 
+def mark_running():
+    """Lets the installer notice that the program is running."""
+    if WINDOWS:
+        import ctypes
+        ctypes.windll.kernel32.CreateMutexW(None, False, 'DashClipManagerRunning')
+
+
 def recycle(path):
     """Move a file to the Recycle Bin (Windows)."""
     import ctypes
@@ -136,13 +143,51 @@ def list_drives():
     return sorted(drives, key=lambda d: not d['tesla'])
 
 
+# Windows: the system dialog called directly, because the Python in the installer comes without tkinter.
+PICKER_WINDOWS = r'''
+import ctypes, sys, uuid
+from ctypes import byref, c_void_p, c_wchar_p, wintypes
+ole32, shell32, user32 = ctypes.OleDLL("ole32"), ctypes.OleDLL("shell32"), ctypes.windll.user32
+def guid(text): return ctypes.create_string_buffer(uuid.UUID(text).bytes_le, 16)
+def call(obj, index, types, *args):
+    table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(c_void_p))).contents
+    return ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, *types)(table[index])(obj, *args)
+try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except (AttributeError, OSError): pass
+ole32.CoInitialize(None)
+dialog = c_void_p()
+ole32.CoCreateInstance(guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"), None, 1, guid("D57C7288-D4AD-4768-BE02-9D969532D960"), byref(dialog))
+options = wintypes.DWORD()
+call(dialog, 10, [c_void_p], byref(options))                                # GetOptions
+call(dialog, 9, [wintypes.DWORD], options.value | 0x20 | 0x40)              # SetOptions: folders, real paths only
+call(dialog, 17, [c_wchar_p], sys.argv[1])                                  # SetTitle
+if sys.argv[2]:
+    start = c_void_p()
+    try:
+        shell32.SHCreateItemFromParsingName(c_wchar_p(sys.argv[2]), None, guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), byref(start))
+        call(dialog, 12, [c_void_p], start)                                 # SetFolder
+    except OSError: pass
+# An invisible window on top of the others, so that the dialog does not open behind the browser.
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, c_wchar_p, c_wchar_p, wintypes.DWORD] + [ctypes.c_int] * 4 + [c_void_p] * 4
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+owner = user32.CreateWindowExW(0x88, "Static", sys.argv[1], 0x80000000, width // 5, height // 5, width // 2, height // 2,
+                               None, None, None, None)
+user32.SetForegroundWindow(owner)
+try: call(dialog, 3, [wintypes.HWND], owner)                                # Show
+except OSError as e:
+    if e.winerror & 0xFFFFFFFF == 0x800704C7: sys.exit(0)                   # cancelled
+    raise
+item, name = c_void_p(), c_void_p()
+call(dialog, 20, [c_void_p], byref(item))                                   # GetResult
+call(item, 5, [ctypes.c_uint, c_void_p], 0x80058000, byref(name))           # GetDisplayName: the path
+sys.stdout.buffer.write(ctypes.wstring_at(name.value).encode("utf-8"))
+'''
+
 PICKER = r'''
-import sys, os, tkinter
+import sys, tkinter
 from tkinter import filedialog
-if os.name == "nt":
-    import ctypes
-    try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception: pass
 root = tkinter.Tk()
 root.withdraw()
 root.attributes("-topmost", True)
@@ -156,7 +201,7 @@ def pick_folder(title, initial=''):
     """The system folder picker, in a separate process. -> path or None (cancelled)"""
     while initial and not os.path.isdir(initial) and os.path.dirname(initial) != initial:
         initial = os.path.dirname(initial)
-    result = subprocess.run([sys.executable, '-c', PICKER, title, initial or ''], stdin=subprocess.DEVNULL,
+    result = subprocess.run([sys.executable, '-c', PICKER_WINDOWS if WINDOWS else PICKER, title, initial or ''], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
     if result.returncode:
         raise OSError(t('Could not open the folder picker. Type the path instead.'))

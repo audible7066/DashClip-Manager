@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--port', type=int, default=0)
     parser.add_argument('--no-window', action='store_true', help='only run the server and print its address')
     args = parser.parse_args()
+    system.mark_running()
     system.migrate()
     app, url = server.start(args.port)
     if args.folder:

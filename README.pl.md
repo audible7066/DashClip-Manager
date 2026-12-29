@@ -9,18 +9,23 @@ nagrań lub wyciętych fragmentów, usuwanie i odszyfrowywanie nagrań z własne
 
 ![Okno programu](docs/window-pl.png)
 
-## Uruchomienie (Windows 10/11)
+## Uruchomienie (Windows 10/11, 64-bit)
 
-1. Rozpakuj cały folder w dowolne miejsce, ale nie uruchamiaj programu z wnętrza ZIP-a.
-2. Kliknij dwukrotnie `DashClip.bat`.
+Pobierz `DashClip-Manager-Setup-….exe` z zakładki [Releases](https://github.com/audible7066/DashClip-Manager/releases)
+i uruchom. Nie są potrzebne ani uprawnienia administratora, ani Python. Okno otwiera się w Edge lub Chrome, a program
+kończy się sam po jego zamknięciu (trwające kopiowanie zostanie najpierw dokończone).
 
-Potrzebny jest Python 3.9 lub nowszy (`winget install Python.Python.3.13`). Tylko odszyfrowywanie wymaga dodatkowego
-pakietu pycryptodome; program zaproponuje jego pobranie, gdy będzie potrzebny. Okno otwiera się w Edge lub Chrome,
-a program kończy się sam po jego zamknięciu (trwające kopiowanie zostanie najpierw dokończone).
+Instalator nie jest podpisany cyfrowo, więc Windows może pokazać „System Windows ochronił ten komputer”. Kliknij wtedy
+„Więcej informacji”, a potem „Uruchom mimo to”. Sumy kontrolne plików są w `SHA256SUMS.txt`, a na GitHubie widać, jak
+powstały.
+
+Jeśli wolisz niczego nie instalować, rozpakuj ZIP z dopiskiem `portable` i uruchom `DashClip Manager.bat`.
 
 Interfejs jest po polsku i po angielsku. Język zmienisz na ekranie startowym lub w górnym pasku.
 
-macOS i Linux: `python3 -m dashclip` w tym folderze.
+**Ze źródeł:** mając Pythona 3.9 lub nowszego, pobierz repozytorium i kliknij dwukrotnie `DashClip.bat`. Na macOS i Linuksie
+uruchom `python3 -m dashclip`. Odszyfrowywanie wymaga wtedy dodatkowego pakietu pycryptodome; program zaproponuje jego
+pobranie, gdy będzie potrzebny.
 
 ## Obsługa
 
@@ -109,6 +114,7 @@ python -m unittest
 | `crypto.py`, `teslalogin.py` | odszyfrowywanie w locie, logowanie do Tesli |
 | `mp4.py` | czas trwania, dane jazdy, klatki kluczowe |
 | `system.py`, `extras.py` | funkcje Windows, dodatki |
+| `installer/` | instalator dla Windows i wersja bez instalacji; buduje je workflow Release |
 | `i18n.py`, `static/pl.json` | teksty: angielski w kodzie, polski w tabeli |
 
 ## Źródła i licencja
