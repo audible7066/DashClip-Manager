@@ -136,3 +136,32 @@ summary{cursor:pointer}details>*{margin-top:8px}
 .arch-tile .grow{min-width:0}.arch-tile b{display:block;font-size:14px;overflow-wrap:anywhere}
 .arch-tile p{margin-top:2px}
 #sa-busy{margin-top:12px}
+#screen{flex:1;min-height:0;display:flex;position:relative}
+#film{position:absolute;inset:0;background:#000;border-radius:4px;overflow:hidden;z-index:2}
+#film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
+#film video.front{visibility:visible}
+#film canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#film label{position:absolute;left:8px;top:6px;font-size:13px;padding:2px 8px;border-radius:4px;background:#000a}
+#main.editing{grid-template-columns:minmax(0,1fr) 380px;grid-template-areas:"h h" "p e" "f f"}
+#main.editing>aside:not(#editor),#main.editing header button,#main.editing header .lang,#main.editing :is(#sel,#clear,#delete,#arch-add,#copy,#advanced){display:none}
+#editor{grid-area:e;border-right:0;border-left:1px solid var(--line)}
+#editor h2{font-size:16px;font-weight:600}
+.edit-top,.edit-end{display:grid;gap:10px;padding:12px}
+.edit-top{border-bottom:1px solid var(--line)}.edit-end{border-top:1px solid var(--line)}
+.cam-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.cam-pick button{padding:4px 2px;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.cam-pick button[aria-pressed=true]{border-color:var(--play);background:#22384d}
+#edit-add{overflow:hidden;text-overflow:ellipsis}
+#shots{list-style:none;margin:0;padding:0;overflow:auto;flex:1 1 0;min-height:0}
+#shots:empty{flex:0 0 0}
+#shots li{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+#shots li:hover{background:#20262b}#shots li.on{background:#3a3120}#shots li.playing{background:#22303d}#shots li.over{box-shadow:inset 0 2px var(--mark)}
+#shots li .grow{min-width:0;font-size:13px}#shots .no{width:22px;color:var(--muted)}
+#shots li>button{padding:2px;min-height:28px;width:28px;background:none;border-color:transparent}
+#shots li>button:hover:not(:disabled){background:var(--raise)}
+#shots .name{all:unset;cursor:pointer;font-weight:600;font-size:14px}#shots .name:focus-visible{outline:2px solid var(--play)}
+#edit-empty{padding:16px 12px;flex:1}
+.choices{display:grid;gap:10px}.choices label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.choices input{margin:3px 0 0;accent-color:var(--mark)}
+.notice{display:flex;align-items:center;gap:12px;margin-top:20px;padding:10px 14px;border:1px solid #3478b8;border-radius:6px;background:#1b2b3a}.notice a{color:var(--play)}
+.about{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;margin-top:32px;font-size:13px}
+@media(max-width:1000px){#main.editing{grid-template-columns:minmax(0,1fr) 320px}}

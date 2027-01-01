@@ -512,7 +512,7 @@ class LanguageTest(unittest.TestCase):
         for name in os.listdir(self.CODE):
             if name.endswith('.py'):
                 texts.update(ast.literal_eval(m) for m in re.findall(r'\bt\(' + string, self.read(name)))
-        script = self.read('static', 'app.js')
+        script = self.read('static', 'app.js') + self.read('static', 'editor.js')
         for call in re.findall(r'\btr\((?:[\w.]+ \? )?' + string + r'(?: : ' + string + ')?', script):
             texts.update(ast.literal_eval(m) for m in call if m)
         for table in ('CAMS', 'TABS', 'REASONS', 'WORK'):

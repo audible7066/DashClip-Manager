@@ -10,6 +10,8 @@ what you don't need, and decrypt clips from your own car.
 
 ![DashClip Manager window](docs/window.png)
 
+![Advanced editing](docs/editor.png)
+
 ## Getting started (Windows 10/11, 64-bit)
 
 Download `DashClip-Manager-Setup-….exe` from [Releases](https://github.com/audible7066/DashClip-Manager/releases) and run
@@ -40,6 +42,16 @@ necessary.
 - **Parts** are cut without re-encoding, so quality and driving data are kept. They start up to about half a second
   before the chosen point, because a clip has to begin with a keyframe. Every camera and minute is still a separate
   file, with `_fragment` in its name and the time moved to the start of the part.
+- **Advanced editing:** put together one film from shots of different cameras, in any order. Choose a camera, select a
+  part on the timeline and press “Add to film”; click a shot to change it, drag shots to reorder them. The frames are
+  copied unchanged whenever that is possible. On cars with Hardware 4 the front camera records a larger picture than the
+  others, so a film that mixes them needs a choice: separate files without any loss (the default), or one film in which
+  the front stays original and only the other shots are encoded again. Date, time and camera name,
+  driving data (speed, gear, turn signals, steering, pedals, Autopilot) and GPS coordinates can be added to the picture,
+  each separately; that always means encoding. Nothing is ever encoded without asking.
+- **Hidden data:** the car stores speed, GPS position and other driving data inside the recordings, and copies keep them.
+  When copying or saving a film you can choose to remove them, for example before publishing; the picture stays unchanged,
+  and `event.json` (which contains the place) is left out. The archive always keeps everything.
 - **Archive:** set a folder on the start screen or with “Archive…” in the top bar. The start screen also shows how
   much space it takes. “Archive selected…” saves whole files there. Recordings that are already in the archive are
   marked in the list, also when you open another folder, and you can filter by it. The list of archived files is kept
@@ -87,7 +99,8 @@ The Tesla interface used to get the keys is not publicly documented and may chan
 - Copying into the `TeslaCam` folder the recordings come from is blocked.
 - Existing files are never overwritten: a file with the same name and size is skipped, one with a different size gets
   the suffix `_2`.
-- The footage never leaves your computer. The program only goes online when you click something: Tesla (sign-in and
+- The footage never leaves your computer. At startup the program asks GitHub whether there is a
+  newer version; you can turn this off on the start screen. Otherwise it only goes online when you click something: Tesla (sign-in and
   keys; the server receives the file id, the VIN and the key data from the file header), pypi.org (add-on) and
   openstreetmap.org (“Map”).
 - You type your password only on Tesla's own page. The token is kept in memory only. The keys of recordings you have
@@ -116,6 +129,8 @@ python -m unittest
 | `mp4.py` | duration, driving data, keyframes |
 | `system.py`, `extras.py` | Windows functions, add-ons |
 | `installer/` | the Windows installer and portable ZIP; built by the Release workflow |
+| `editing.py`, `join.py`, `h264.py` | films from several cameras: planning, joining, parameter sets |
+| `update.py` | asking GitHub for the newest version |
 | `i18n.py`, `static/pl.json` | texts: English in the code, Polish in the table |
 
 ## Credits and license

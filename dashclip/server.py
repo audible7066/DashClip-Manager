@@ -1,5 +1,6 @@
 """The local server (127.0.0.1 only): interface, API and clip streaming."""
 
+import datetime
 import json
 import mimetypes
 import os
@@ -13,9 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import copying, crypto, deleting, extras, i18n, mp4, system, teslalogin
+from . import __version__, copying, crypto, deleting, editing, extras, i18n, mp4, system, teslalogin, update
 from .archive import Archive
 from .i18n import t
+from .join import Clip
 from .library import Library
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
@@ -54,7 +56,7 @@ class Job:
         except InterruptedError:
             self.status = 'cancelled'
         except Exception as e:
-            if not isinstance(e, (copying.CopyError, crypto.LockedError, OSError)):
+            if not isinstance(e, (copying.CopyError, crypto.LockedError, editing.EditError, OSError)):
                 traceback.print_exc()
             self.error = str(e) or type(e).__name__
             self.status = 'error'
@@ -74,6 +76,8 @@ class App:
         self.scan = self.work = self.login = None      # work: copying, deleting, downloading an add-on
         self.keys = crypto.KeyStore(KEYS)
         self.telemetry = Telemetry()
+        self.render = None          # film being encoded by the window
+        self.newest = None          # (version, page, date) from GitHub
         self.archive = Archive(ARCHIVE_INDEX)
         self.media_ports = []
         self.windows = 0            # open windows (/api/events connections)
@@ -122,7 +126,28 @@ class App:
                 'library_id': self.library_id if self.library else None, 'signed_in': self.keys.signed_in,
                 'can_decrypt': self._can_decrypt(), 'can_remember': system.WINDOWS, 'remember': self.settings.get('remember_keys', True),
                 'saved_keys': self.keys.saved,
+                'version': __version__, 'check_updates': self.settings.get('check_updates', True),
                 'aes': extras.has_aes(), 'lang': i18n.language()}
+
+    def get_update(self, q):
+        """The newest version on GitHub. Without a connection: nothing."""
+        if not self.settings.get('check_updates', True):
+            return {}
+        try:
+            self.newest = self.newest or update.latest()
+        except (OSError, ValueError, AttributeError):
+            return {}
+        version, page, published = self.newest
+        newer = update.newer(version)
+        return {'version': version, 'page': page, 'published': published, 'newer': newer,
+                'ahead': update.newer(__version__, version), 'notice': newer and version != self.settings.get('skip_version')}
+
+    def post_update_settings(self, body):
+        if 'check' in body:
+            self.save_settings(check_updates=bool(body['check']))
+        if 'skip' in body:
+            self.save_settings(skip_version=str(body['skip'])[:40])
+        return {}
 
     def get_drives(self, q):
         return system.list_drives()
@@ -301,6 +326,7 @@ class App:
         decrypt = bool(body.get('decrypt'))
         if decrypt and not self._can_decrypt():
             raise ApiError(400, t('Sign in to Tesla to decrypt the recordings.'))
+        strip = bool(body.get('strip'))
         dest = (body.get('dest') or '').strip().strip('"')
         try:
             copying.check_destination(dest, _teslacam_dirs(lib.root))
@@ -308,16 +334,70 @@ class App:
             raise ApiError(400, str(e))
         dest = os.path.abspath(dest)
         files = lib.files_for(ids, cuts)
-        result = self._start_work('copy', lambda job: self._save_files(job, files, dest, decrypt))
+        result = self._start_work('copy', lambda job: self._save_files(job, files, dest, decrypt, strip))
         self.save_settings(dest=dest)
         return result
 
-    def _save_files(self, job, files, dest, decrypt):
+    def _save_files(self, job, files, dest, decrypt, strip=False):
         try:
-            return copying.copy_files(files, dest, job.progress, job.stop.is_set, self.keys, decrypt, self.archive.add)
+            return copying.copy_files(files, dest, job.progress, job.stop.is_set, self.keys, decrypt, self.archive.add, strip)
         finally:
             if self.archive.folder:
                 self.archive.save()
+
+    # --- films from several cameras --------------------------------------------
+
+    def _plan(self, body, separate=False):
+        lib = body['lib']
+        group = self.group(lib, body['group'])
+        try:
+            return group, editing.Plan(lambda clip: self.open_clip(lib, clip, 0), group, body['shots'],
+                                       bool(body.get('captions')) and not separate, separate)
+        except (editing.EditError, crypto.LockedError) as e:
+            raise ApiError(400, str(e))
+        except OSError:
+            raise ApiError(400, t('Cannot read the file. Is the USB drive connected?'))
+        except (ValueError, struct.error, IndexError) as e:
+            raise ApiError(400, t('This clip cannot be used: %s') % e)
+
+    def post_edit_plan(self, body):
+        return self._plan(body)[1].as_dict()
+
+    def post_edit_save(self, body):
+        separate = bool(body.get('separate'))
+        group, plan = self._plan(body, separate)
+        if plan.encoded and not body.get('encode'):
+            raise ApiError(400, t('This film cannot be saved without encoding it again.'))
+        dest = (body.get('dest') or '').strip().strip('"')
+        try:
+            copying.check_destination(dest, _teslacam_dirs(self.current(body['lib']).root))
+        except copying.CopyError as e:
+            raise ApiError(400, str(e))
+        dest = os.path.abspath(dest)
+        created = [datetime.datetime.fromisoformat(group['minutes'][s[0]['minute']]['start']).timestamp() + s[0]['start']
+                   for s in plan.shots]
+        render = editing.Render(lambda: self.windows > 0) if plan.encoded else None
+        name = editing.file_name(str(body.get('name') or ''))
+        job = self._start_work('edit', lambda job: editing.save(plan, dest, name, created, job.progress, job.stop.is_set, render, separate,
+                                                                             bool(body.get('strip'))))
+        self.render = render
+        self.save_settings(dest=dest)
+        return dict(plan.as_dict(), job=job['id'])
+
+    def get_edit_clip(self, q):
+        """What the browser needs to decode a clip."""
+        with self.open_clip(q['lib'], q['clip'], 0) as f:
+            clip = Clip(f)
+            track = clip.track
+            return {'width': clip.width, 'height': clip.height, 'config': clip.avcc.hex(), 'keys': track.keys,
+                    'times': track.times, 'seconds': [d / track.scale for d in track.deltas]}
+
+    def edit_frames(self, library_id, clip_id, first, last):
+        """Frames as they are in the clip, each after its length."""
+        with self.open_clip(library_id, clip_id, 0) as f:
+            clip = Clip(f)
+            last = min(last, first + 120, len(clip.track.sizes))
+            return b''.join(struct.pack('>I', len(d)) + d for d in clip.read(max(0, first), last))
 
     # --- archive -------------------------------------------------------------
 
@@ -539,10 +619,14 @@ class Handler(BaseHTTPRequestHandler):
         if method == 'post':
             raw = self.rfile.read(int(self.headers.get('Content-Length') or 0))
         try:
-            if method == 'get' and path in ('/app.js', '/style.css', '/pl.json'):
+            if method == 'get' and path in ('/app.js', '/editor.js', '/style.css', '/pl.json'):
                 return self._file(os.path.join(STATIC, path[1:]))
             if not self._allowed(query):
                 raise ApiError(403, t('Access denied.'))
+            if method == 'post' and path == '/film':
+                if not self.app.render or not self.app.render.receive(raw):
+                    raise ApiError(409, t('Saving the film has been stopped.'))
+                return self._json({})
             if method == 'post':
                 body = json.loads(raw or b'{}')
             if method == 'get' and path == '/':
@@ -552,6 +636,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(page.encode('utf-8'), 'text/html')
             if method == 'get' and path == '/api/events':
                 return self._events()
+            m = re.fullmatch(r'/frames/(\d+)/(\d+)/(\d+)/(\d+)', path)
+            if m and method == 'get':
+                return self._send(self.app.edit_frames(m.group(1), m.group(2), int(m.group(3)), int(m.group(4))), 'application/octet-stream')
             m = re.fullmatch(r'/(clip|thumb)/(\d+)/(\d+)', path)
             if m and method == 'get':
                 if m.group(1) == 'clip':
@@ -566,7 +653,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(action(query if method == 'get' else body))
         except ApiError as e:
             self._json({'error': str(e)}, e.status)
-        except (KeyError, ValueError, TypeError):
+        except crypto.LockedError as e:
+            self._json({'error': str(e)}, 423)
+        except (KeyError, ValueError, TypeError, struct.error):
             self._json({'error': t('Invalid request.')}, 400)
 
     def _guard(self, method):

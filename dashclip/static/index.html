@@ -14,6 +14,11 @@
   <div class="start-box">
     <div class="row"><h1 class="grow">DashClip Manager</h1><select class="lang" aria-label="Language"><option value="en">English</option><option value="pl">Polski</option></select></div>
     <p class="muted">Choose the USB drive from your car or a folder with recordings on this computer.</p>
+    <div id="update" class="notice" role="status" hidden>
+      <div class="grow"><b id="update-text"></b></div>
+      <a id="update-link" target="_blank" rel="noopener">See it on GitHub</a>
+      <button id="update-skip">Skip this version</button>
+    </div>
     <h2>USB drive</h2>
     <div id="drives" class="tiles"></div>
     <h2>Folder on this computer</h2>
@@ -35,6 +40,7 @@
       <div class="spin"></div><span id="scan-text"></span><button id="scan-cancel">Stop</button>
     </div>
     <p id="start-error" class="error" role="alert" hidden></p>
+    <p class="about muted"><span><span id="version"></span><br><span id="version-status" role="status"></span></span><label class="check"><input type="checkbox" id="check-updates"> Check for new versions on GitHub at startup</label></p>
     <button id="start-back" class="link" hidden>Back to the open recordings</button>
   </div>
 </section>
@@ -65,7 +71,7 @@
 
   <main id="player">
     <div class="title"><h2 id="g-title"></h2><span id="g-info" class="muted"></span></div>
-    <div id="videos"></div>
+    <div id="screen"><div id="videos"></div><div id="film" hidden></div></div>
     <div id="tele" hidden>
       <div class="speed"><b id="t-speed">0</b> km/h</div>
       <div id="t-gear" title="Gear">P</div>
@@ -98,6 +104,25 @@
     </div>
   </main>
 
+  <aside id="editor" hidden>
+    <div class="edit-top">
+      <div class="row"><h2 class="grow">Your film</h2><button id="edit-back">Finish editing</button></div>
+      <p id="edit-hint" class="muted"></p>
+      <div id="edit-cams" class="cam-pick" role="group" aria-label="Camera"></div>
+      <button id="edit-add" class="mark-btn"></button>
+    </div>
+    <ol id="shots"></ol>
+    <p id="edit-empty" class="muted">Shots appear here in the order they will be shown. You can mix cameras and show the same moment more than once.</p>
+    <div class="edit-end">
+      <b id="edit-total"></b>
+      <p id="edit-quality"></p>
+      <label class="check"><input type="checkbox" id="edit-captions"> Date, time and camera name in the picture</label>
+      <label class="check" title="Speed, gear, turn signals, steering, accelerator, brake and Autopilot"><input type="checkbox" id="edit-tele"> Driving data in the picture</label>
+      <label class="check" title="GPS coordinates from the car. Anyone who sees the film will know where you were."><input type="checkbox" id="edit-gps"> Location (GPS) in the picture</label>
+      <div class="row"><button id="edit-play" class="grow"></button><button id="edit-save" class="primary grow">Save film…</button></div>
+    </div>
+  </aside>
+
   <footer>
     <div id="job" hidden>
       <div class="job-line"><b id="job-title"></b><span id="job-info" class="muted"></span></div>
@@ -108,6 +133,7 @@
     <span id="sel"></span>
     <button id="clear">Deselect</button>
     <button id="delete" class="danger" title="Delete the selected recordings (Delete)">Delete selected…</button>
+    <button id="advanced" title="Put together a film from shots of different cameras">Advanced editing</button>
     <button id="arch-add">Archive selected…</button>
     <button id="copy" class="mark-btn">Copy selected…</button>
   </footer>
@@ -131,6 +157,8 @@
       <button type="button" id="dest-pick">Browse…</button>
     </div>
     <p id="dlg-free" class="muted"></p>
+    <div id="dlg-privacy"><label class="check"><input type="checkbox" id="dlg-strip"> Remove hidden driving data and location</label>
+      <p class="muted">The car hides speed, GPS position and other data in the recordings. The picture stays unchanged. Keep the data if the recording may serve as evidence.</p></div>
     <p class="muted">Subfolders from the USB drive (such as SentryClips) are kept. Existing files are never overwritten.</p>
     <p id="dlg-error" class="error" role="alert" hidden></p>
     <div class="row end"><button type="button" id="dlg-cancel">Cancel</button><button class="mark-btn" id="dlg-ok"></button></div>
@@ -148,6 +176,30 @@
     <p id="del-how"></p>
     <p id="del-error" class="error" role="alert" hidden></p>
     <div class="row end"><button type="button" id="del-cancel" autofocus>Cancel</button><button class="danger-solid" id="del-ok"></button></div>
+  </form>
+</dialog>
+
+<dialog id="edit-dlg">
+  <form method="dialog" id="edit-form">
+    <h2>Save the film</h2>
+    <p id="edit-sum"></p>
+    <h3>Name</h3>
+    <div class="row"><input id="edit-name" type="text" aria-label="Name" spellcheck="false" autocomplete="off"></div>
+    <h3>Destination folder</h3>
+    <div class="row">
+      <input id="edit-dest" type="text" aria-label="Destination folder" spellcheck="false" autocomplete="off" placeholder="e.g. D:\Clips">
+      <button type="button" id="edit-pick">Browse…</button>
+    </div>
+    <div id="edit-how" class="choices" hidden>
+      <h3>The shots cannot be joined without encoding</h3>
+      <label><input type="radio" name="how" id="how-files"><span id="how-files-text"></span></label>
+      <label><input type="radio" name="how" id="how-film"><span id="how-film-text"></span></label>
+      <p class="muted">Keep the program window open until the film is ready.</p>
+    </div>
+    <div id="edit-privacy"><label class="check"><input type="checkbox" id="edit-strip"> Remove hidden driving data and location</label>
+      <p class="muted">The car hides speed, GPS position and other data in the recordings. The picture stays unchanged. Keep the data if the recording may serve as evidence.</p></div>
+    <p id="edit-error" class="error" role="alert" hidden></p>
+    <div class="row end"><button type="button" id="edit-cancel">Cancel</button><button class="mark-btn" id="edit-ok">Save</button></div>
   </form>
 </dialog>
 
@@ -187,5 +239,6 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 <script src="/app.js"></script>
+<script src="/editor.js"></script>
 </body>
 </html>

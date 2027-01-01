@@ -11,6 +11,7 @@ import time
 from . import crypto
 from .cut import cut
 from .i18n import t
+from .join import stripped
 from .library import parse_clip_name
 
 CHUNK = 4 << 20
@@ -110,12 +111,14 @@ def fragment_name(path, start):
     return os.path.join(folder, '%s-%s_fragment.mp4' % (begin.strftime('%Y-%m-%d_%H-%M-%S'), camera))
 
 
-def _plan(files, dest, decrypt, on_saved):
+def _plan(files, dest, decrypt, on_saved, strip=False):
     """-> ([file with its target and how to copy it], number skipped)
 
-    A file with 'cut' = (start, end) is a part of a clip."""
+    A file with 'cut' = (start, end) is a part of a clip. strip: leave out driving data and the place of the event."""
     planned, skipped, taken = [], 0, {}
     for f in files:
+        if strip and f['rel'].lower().endswith('event.json'):
+            continue
         try:
             plain = crypto.encrypted_size(f['path'])
         except OSError:
@@ -131,6 +134,8 @@ def _plan(files, dest, decrypt, on_saved):
             # The exact size and a free name are only known after cutting.
             target = os.path.join(dest, fragment_name(rel, part[0]))
             size = min(size, int(size * ((60 if part[1] is None else min(part[1], 60)) - min(part[0], 60)) / 60) or 1)
+        elif strip and 'camera' in f:
+            target = os.path.join(dest, rel)
         else:
             target, same = target_for(os.path.join(dest, rel), size, taken)
             if same:
@@ -139,7 +144,7 @@ def _plan(files, dest, decrypt, on_saved):
                     on_saved(target)
                 continue
             taken[os.path.normcase(target)] = size
-        planned.append({'src': f['path'], 'target': target, 'size': size, 'unlock': unlock, 'cut': part,
+        planned.append({'src': f['path'], 'target': target, 'size': size, 'unlock': unlock, 'cut': part, 'strip': strip and 'camera' in f,
                         'locked': plain is not None and not unlock})
     return planned, skipped
 
@@ -152,10 +157,12 @@ def _check_clip(path):
 
 
 def _cut_file(p, part, report, cancelled, opener):
+    start, end = p['cut'] or (0, None)
+    make = stripped if p['strip'] else cut
     for attempt in range(RETRIES + 1):
         try:
             with opener(p['src']) as f, open(part, 'wb') as out:
-                cut(f, out, p['cut'][0], p['cut'][1], _counter([0], report), cancelled)
+                make(f, out, start, end, _counter([0], report), cancelled)
             return
         except InterruptedError:
             raise
@@ -167,10 +174,10 @@ def _cut_file(p, part, report, cancelled, opener):
             raise CopyError(t('Could not cut the clip: %s') % e)
 
 
-def copy_files(files, dest, progress, cancelled, keys=None, decrypt=False, on_saved=lambda path: None):
+def copy_files(files, dest, progress, cancelled, keys=None, decrypt=False, on_saved=lambda path: None, strip=False):
     """on_saved gets the path of every file that is now in the destination, also of those already there."""
     free = free_space(dest)
-    planned, skipped = _plan(files, dest, decrypt, on_saved)
+    planned, skipped = _plan(files, dest, decrypt, on_saved, strip)
     total = sum(p['size'] for p in planned)
     if free is not None and total > free:
         raise CopyError(t('Not enough space: %.1f GB needed, %.1f GB free.') % (total / 1e9, free / 1e9))
@@ -185,6 +192,8 @@ def copy_files(files, dest, progress, cancelled, keys=None, decrypt=False, on_sa
         report = lambda n: progress(label, done + min(n, p['size']), total)      # noqa: E731
         report(0)
         try:
+            if p['strip'] and p['locked']:
+                raise CopyError(t('Driving data can only be removed from a decrypted copy.'))
             if p['cut'] and p['locked']:
                 raise CopyError(t('Part of an encrypted clip can only be saved decrypted.'))
             if p['unlock'] and not keys.has_key(p['src']):
@@ -195,7 +204,7 @@ def copy_files(files, dest, progress, cancelled, keys=None, decrypt=False, on_sa
                         raise
             os.makedirs(os.path.dirname(target), exist_ok=True)
             opener = keys.open if p['unlock'] else lambda path: open(path, 'rb')
-            if p['cut']:
+            if p['cut'] or p['strip']:
                 _cut_file(p, part, report, cancelled, opener)
                 target, same = target_for(target, os.path.getsize(part), {})
                 if same:

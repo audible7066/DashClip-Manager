@@ -14,3 +14,4 @@ settings.json
 keys.bin
 *.keystore
 build/
+!tests/data/*.mp4

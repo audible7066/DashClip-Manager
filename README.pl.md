@@ -9,6 +9,8 @@ nagrań lub wyciętych fragmentów, usuwanie i odszyfrowywanie nagrań z własne
 
 ![Okno programu](docs/window-pl.png)
 
+![Zaawansowana edycja](docs/editor.png)
+
 ## Uruchomienie (Windows 10/11, 64-bit)
 
 Pobierz `DashClip-Manager-Setup-….exe` z zakładki [Releases](https://github.com/audible7066/DashClip-Manager/releases)
@@ -40,6 +42,16 @@ pobranie, gdy będzie potrzebny.
 - **Fragmenty** są wycinane bez ponownego kodowania, więc zachowują jakość i dane jazdy. Zaczynają się do ok. pół
   sekundy przed wskazanym miejscem, bo klip musi się zaczynać od klatki kluczowej. Każda kamera i każda minuta to
   nadal osobny plik, z dopiskiem `_fragment` i godziną przesuniętą do początku fragmentu.
+- **Zaawansowana edycja:** składasz jeden film z ujęć z różnych kamer, w dowolnej kolejności. Wybierz kamerę, zaznacz
+  fragment na osi czasu i kliknij „Dodaj do filmu”; kliknięcie ujęcia pozwala je zmienić, a przeciąganie zmienia
+  kolejność. Klatki są kopiowane bez zmian zawsze, gdy to możliwe. W autach z Hardware 4 przednia kamera nagrywa większy
+  obraz niż pozostałe, więc przy łączeniu ich trzeba wybrać: osobne pliki bez żadnej straty (domyślnie) albo jeden
+  film, w którym przód zostaje oryginalny, a przekodowane są tylko pozostałe ujęcia. Na obraz można nanieść,
+  każde osobno: datę, godzinę i nazwę kamery, dane jazdy (prędkość, bieg, kierunkowskazy, kierownicę, pedały,
+  Autopilota) oraz współrzędne GPS; to zawsze oznacza przekodowanie. Program niczego nie przekodowuje bez pytania.
+- **Ukryte dane:** auto zapisuje w nagraniach prędkość, położenie GPS i inne dane jazdy, a kopie je zachowują. Przy
+  kopiowaniu i zapisie filmu możesz je usunąć, na przykład przed publikacją; obraz się nie zmienia, a plik `event.json`
+  (zawiera miejsce zdarzenia) jest pomijany. Archiwum zawsze zachowuje wszystko.
 - **Archiwum:** folder ustawiasz na ekranie startowym lub przyciskiem „Archiwum…” w górnym pasku. Na ekranie startowym
   widać też, ile miejsca zajmuje. „Archiwizuj zaznaczone…” zapisuje tam całe pliki. Nagrania, które już są w archiwum,
   są oznaczone na liście, także po otwarciu innego folderu, i można według tego filtrować. Lista plików archiwum jest
@@ -86,7 +98,8 @@ Interfejs Tesli użyty do pobierania kluczy nie jest publicznie udokumentowany i
 - Kopiowanie do folderu `TeslaCam`, z którego pochodzą nagrania, jest zablokowane.
 - Istniejące pliki nie są nadpisywane: plik o tej samej nazwie i rozmiarze jest pomijany, a o innym rozmiarze dostaje
   dopisek `_2`.
-- Obraz nie opuszcza komputera. Program łączy się z internetem tylko po Twoim kliknięciu: z Teslą (logowanie i klucze:
+- Obraz nie opuszcza komputera. Przy uruchomieniu program pyta GitHuba o nowszą wersję; można to
+  wyłączyć na ekranie startowym. Poza tym łączy się z internetem tylko po Twoim kliknięciu: z Teslą (logowanie i klucze:
   do serwera trafiają identyfikator pliku, VIN i dane klucza z nagłówka), z pypi.org (dodatki) i z openstreetmap.org
   („Mapa”).
 - Hasło wpisujesz wyłącznie na stronie Tesli. Token jest tylko w pamięci programu. Klucze już otwartych nagrań można
@@ -115,6 +128,8 @@ python -m unittest
 | `mp4.py` | czas trwania, dane jazdy, klatki kluczowe |
 | `system.py`, `extras.py` | funkcje Windows, dodatki |
 | `installer/` | instalator dla Windows i wersja bez instalacji; buduje je workflow Release |
+| `editing.py`, `join.py`, `h264.py` | filmy z kilku kamer: plan, łączenie, zestawy parametrów |
+| `update.py` | pytanie GitHuba o najnowszą wersję |
 | `i18n.py`, `static/pl.json` | teksty: angielski w kodzie, polski w tabeli |
 
 ## Źródła i licencja

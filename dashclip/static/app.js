@@ -112,6 +112,7 @@ async function refreshDrives() {
     : [el('div', { className: 'empty', textContent: tr('No USB drive with a TeslaCam folder found. It will appear here once you plug it in.') })]));
 }
 async function showStart(error) {
+  editor.leave();
   viewer.pause();
   $('main').hidden = true; $('start').hidden = false;
   $('start-back').hidden = !lib;
@@ -120,10 +121,34 @@ async function showStart(error) {
   refreshDrives();
   loadArchive(false);
   state = await api('state');
+  $('version').textContent = tr('Version {n}', { n: state.version });
+  $('check-updates').checked = state.check_updates;
+  checkUpdate();
   $('recent').replaceChildren(...state.recent.map((p) => el('div', { className: 'recent' },
     el('button', { textContent: p, title: p, onclick: () => openSource(p) }),
     el('button', { textContent: '✕', title: tr('Remove from the list'), ariaLabel: tr('Remove from the list') + ': ' + p, onclick: act(async (e) => { await api('forget', { path: p }); e.target.parentElement.remove(); }) }))));
 }
+// The newest version on GitHub. The notice at the top appears only for a newer one that has not been skipped.
+async function checkUpdate() {
+  const on = $('check-updates').checked, status = $('version-status');
+  status.textContent = on ? tr('Checking for a new version…') : tr('Checking for new versions is off.');
+  const r = on ? await api('update').catch(() => ({})) : {};
+  if (on !== $('check-updates').checked) return;
+  $('update').hidden = !r.notice;
+  if (!on) return;
+  const day = r.published ? date(new Date(r.published)) : '';
+  status.className = r.version && !r.newer && !r.ahead ? 'safe' : 'muted';
+  status.textContent = !r.version ? tr('Could not check for a new version.')
+    : r.newer ? tr('Newest version: {new}, released {date}.', { new: r.version, date: day })
+      : r.ahead ? tr('Newer than the last release ({new}, {date}).', { new: r.version, date: day })
+        : '✓ ' + tr('This is the newest version, released {date}.', { date: day });
+  if (!r.notice) return;
+  $('update').dataset.version = r.version;
+  $('update-text').textContent = tr('Version {new} is available (you have {old}).', { new: r.version, old: state.version });
+  $('update-link').href = r.page;
+}
+$('update-skip').onclick = act(async () => { await api('update_settings', { skip: $('update').dataset.version }); $('update').hidden = true; });
+$('check-updates').onchange = act(async (e) => { await api('update_settings', { check: e.target.checked }); await checkUpdate(); });
 async function openSource(path) {
   $('start-error').hidden = true;
   try { await api('open', { path }); } catch (e) { showStart(e.message); }
@@ -156,11 +181,11 @@ function onJobs(jobs) {
   renderWork(jobs.work);
   renderLogin(jobs.login);
 }
-const WORK = { copy: 'Copying', delete: 'Deleting', install: 'Downloading the add-on', archive: 'Archiving', index: 'Reading the archive' };
+const WORK = { copy: 'Copying', delete: 'Deleting', install: 'Downloading the add-on', archive: 'Archiving', index: 'Reading the archive', edit: 'Saving the film' };
 let working = false;
 function renderWork(j) {
   $('job').hidden = !j || $('job').dataset.closed === String(j.id);
-  if (working !== running(j)) { working = running(j); syncButtons(); if (!working) shots.next(); }
+  if (working !== running(j)) { working = running(j); syncButtons(); editor.render(); if (!working) shots.next(); }
   $('sa-busy').hidden = !running(j) || j.kind !== 'index';
   if (!j) return;
   if (running(j)) {
@@ -195,6 +220,10 @@ function renderWork(j) {
   } else if (j.status === 'done' && j.kind === 'index') {
     $('job-title').textContent = tr('The archive list is ready');
     $('job-info').textContent = files(res.count);
+  } else if (j.status === 'done' && j.kind === 'edit') {
+    $('job-title').textContent = tr('The film is ready');
+    $('job-info').textContent = (res.files.length > 1 ? files(res.files.length) : res.files[0]) + ' · ' + size(res.size) + ' · ' + res.dest;
+    buttons.push(el('button', { textContent: tr('Open folder'), onclick: act(() => api('reveal', { path: res.dest })) }));
   } else if (j.status === 'done') {
     $('job-title').textContent = tr('The add-on is ready');
     $('job-info').textContent = tr('You can sign in now.');
@@ -224,6 +253,7 @@ async function loadLibrary() {
   const keep = reopen;
   reopen = null;
   const next = await api('library');
+  editor.leave();
   state = await api('state');
   viewer.close();
   shots.clear();
@@ -462,6 +492,7 @@ function syncMarks() {
   $('clear').hidden = !list.length;
   syncButtons();
   viewer.showMarks();
+  editor.marksChanged();
 }
 
 function syncButtons() {
@@ -500,7 +531,7 @@ function dialogSummary() {
   const have = every.length - list.length;
   $('dlg-sum').textContent = (list.every((p) => p.whole) ? '' : seconds(markedSeconds(pieces())) + ' · ') + breakdown(list) + ' · ' + (list.every((p) => p.whole) ? '' : '≈ ') + size(list.reduce((s, p) => s + p.clip.size * p.share, 0)) + (have ? ' · ' + tr('{files} already there', { files: files(have) }) : '');
   // Only a decrypted clip can be cut.
-  const locked = list.some((p) => p.clip.encrypted), cut = list.some((p) => p.clip.encrypted && !p.whole);
+  const locked = list.some((p) => p.clip.encrypted), cut = list.some((p) => p.clip.encrypted && (!p.whole || (!archiving && $('dlg-strip').checked)));
   const can = state.can_decrypt;
   $('dlg-enc').hidden = !locked; $('dlg-enc-need').hidden = can;
   $('dlg-decrypt').disabled = !can || cut;
@@ -526,6 +557,8 @@ async function openCopy(toArchiveFolder) {
   $('dlg-title').textContent = tr(archiving ? 'Archive recordings' : 'Copy recordings');
   $('dlg-ok').textContent = tr(archiving ? 'Archive now' : 'Copy');
   $('dlg-dest-title').textContent = tr(archiving ? 'Archive folder' : 'Destination folder');
+  $('dlg-privacy').hidden = archiving;      // the archive always keeps everything
+  $('dlg-strip').checked = false;
   $('dlg-dest').hidden = archiving; $('dlg-archive').hidden = !archiving;
   $('dlg-archive').textContent = archive.folder + (archiving && pieces().some((p) => !p.whole) ? '\n' + tr('Partly selected minutes are archived whole.') : '');
   state = await api('state');
@@ -537,6 +570,7 @@ async function openCopy(toArchiveFolder) {
   $('dlg').showModal();
 }
 $('dest').oninput = dialogFree;
+$('dlg-strip').onchange = dialogSummary;
 $('dest-pick').onclick = act(async () => {
   const r = await api('pick', { title: tr('Where should the recordings be copied?'), initial: $('dest').value });
   if (r.path) { $('dest').value = r.path; dialogFree(); }
@@ -551,7 +585,7 @@ $('copy-form').onsubmit = async (e) => {
   try {
     workKeys = { lib: lib.id, keys: JSON.parse(JSON.stringify([...marks])) };
     if (archiving) await api('archive_add', { lib: lib.id, clips, decrypt: $('dlg-decrypt').checked });
-    else await api('copy', { lib: lib.id, clips, cuts, dest: $('dest').value, decrypt: $('dlg-decrypt').checked });
+    else await api('copy', { lib: lib.id, clips, cuts, dest: $('dest').value, decrypt: $('dlg-decrypt').checked, strip: $('dlg-strip').checked });
     $('dlg').close();
   } catch (err) { workKeys = old; showError('dlg-error', err.message); }
 };
@@ -893,6 +927,7 @@ const viewer = {
   focus(cam) {
     if (cam && !this.tiles[cam]) return;
     this.big = Object.keys(this.tiles).length > 1 ? cam : null;
+    editor.focused(cam);
     $('videos').classList.toggle('focus', !!this.big);
     for (const [c, t] of Object.entries(this.tiles)) t.box.classList.toggle('big', c === this.big);
   },
@@ -931,6 +966,7 @@ const viewer = {
     while (box.children.length < list.length) {
       box.append(el('div', { className: 'range' }, el('div', { className: 'grip a', title: tr('Drag the start of the selection') }), el('div', { className: 'grip b', title: tr('Drag the end of the selection') })));
     }
+    if (editor.on && edit) editor.render();
     list.forEach(([a, b], n) => {
       const x = this.placeX(a), r = box.children[n];
       r.style.left = x + 'px'; r.style.width = Math.max(2, this.placeX(b, true) - x) + 'px';
@@ -1117,11 +1153,16 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === ' ' || e.key === 'Enter') && e.target.matches('button:focus-visible,input:focus-visible,a:focus-visible')) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const digit = '123456'.indexOf(key);
+  if (editor.on && (editor.film || ['Delete', 'PageUp', 'PageDown'].includes(key))) {
+    if (editor.film && (key === ' ' || key === 'Escape')) { e.preventDefault(); editor.stopFilm(); }
+    return;
+  }
   const run = {
     ' ': () => viewer.toggle(), ArrowLeft: () => viewer.skip(-5), ArrowRight: () => viewer.skip(5),
     ArrowUp: () => viewer.step(-1), ArrowDown: () => viewer.step(1),
     PageUp: () => sibling(-1), PageDown: () => sibling(1),
     ',': () => viewer.stepFrame(-1), '.': () => viewer.stepFrame(1),
+    Enter: () => { if (editor.on) editor.add(); },
     Delete: () => { if (!$('delete').disabled) $('delete').click(); },
     i: () => viewer.setEdge(true), o: () => viewer.setEdge(false),
     x: () => viewer.toggleMark(), e: () => viewer.toEvent(), f: fullscreen, 0: () => viewer.focus(null), Escape: () => viewer.focus(null),
@@ -1154,7 +1195,7 @@ document.querySelectorAll('.lang').forEach((s) => {
   });
 });
 
-(async () => {
+window.addEventListener('DOMContentLoaded', async () => {      // editor.js is loaded by then
   try {
     state = await api('state');
     await setLanguage(state.lang);
@@ -1172,4 +1213,4 @@ document.querySelectorAll('.lang').forEach((s) => {
     first = false;
     onJobs(jobs);
   };
-})();
+});
